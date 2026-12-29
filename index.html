@@ -46,7 +46,7 @@ body{grid-template-rows:40px minmax(0,1fr) 51px}header{padding:2px 10px}h1{font-
 </main>
 <footer><div class="actions"><button id="prev" aria-label="المرحلة السابقة">‹</button><button class="primary" id="play" aria-label="تشغيل">▶</button><button id="next" aria-label="المرحلة التالية">›</button></div>
 <input type="range" id="scrub" min="0" step=".02" value="0" aria-label="شريط العرض"><span id="time"></span>
-<select id="speed" aria-label="السرعة"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></footer>
+<select id="speed" aria-label="السرعة"><option value=".5" selected>0.5×</option><option value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></footer>
 <dialog id="guide"><header><h2>دليل الأرقام</h2><button id="close">إغلاق</button></header><input type="search" id="filter" placeholder="الرقم أو الاسم" aria-label="بحث"><div id="all"></div></dialog>
 <script>/*
 The MIT License
