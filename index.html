@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قص وتجميع الكنبة الدائرية</title>
+<meta name="claude:search" content="Animated 3D view of a 2.5 m round sofa frame: plywood parts are cut from sheets, then fly into place in three sectors. Drag to rotate, scrub the timeline. Arabic WebGL2 woodworking assembly animation.">
+<style>
+:root{color-scheme:light;--bg:#e9edf0;--ink:#16232b;--panel:#fff;--line:#9aa8b1;--hot:#b4491f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14222c;--ink:#e6edf1;--panel:#1d303d;--line:#557082;--hot:#f29a5c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14222c;--ink:#e6edf1;--panel:#1d303d;--line:#557082;--hot:#f29a5c}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
+header{padding:8px 14px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0}
+#step{color:var(--hot);font-weight:bold;min-height:1.5em}
+main{flex:1;min-height:0;position:relative}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+ol{position:absolute;top:8px;right:8px;margin:0;padding:6px 10px;list-style:none;background:var(--panel);border:1px solid var(--line);font-size:12px;pointer-events:none}
+li.on{color:var(--hot);font-weight:bold}
+footer{display:flex;gap:8px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);flex-wrap:wrap}
+button,select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:5px 12px}
+input{flex:1;min-width:140px;accent-color:var(--hot);direction:ltr}
+@media(max-width:600px){ol{font-size:10px;padding:4px 6px;line-height:1.35}}
+</style>
+</head>
+<body>
+<header><h1>الكنبة الدائرية: القص ثم التجميع</h1><div id="step" aria-live="polite"></div></header>
+<main><canvas id="c"></canvas><ol id="list"></ol></main>
+<footer>
+<button id="play">إيقاف</button>
+<button id="cut">القص</button>
+<button id="asm">التجميع</button>
+<select id="spd" aria-label="السرعة"><option value="0.5">بطيء</option><option value="1" selected>عادي</option><option value="2">سريع</option></select>
+<input id="t" type="range" min="0" max="1000" value="0" aria-label="الخط الزمني">
+</footer>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),gl=cv.getContext('webgl2',{antialias:true});
+if(!gl){$('step').textContent='المتصفح لا يدعم WebGL2. جرّب متصفحا أحدث.';throw 0}
+const names=['نصف القاعدة A1','نصف السطح الأيسر A2L','نصف السطح الأيمن A2R','ضلع الظهر الأيسر B1L','ضلع الظهر الأيمن B1R','عصب أوسط B2','عصب جانبي B3','كسوة داخلية S1a','كسوة خارجية S1b','كسوة خارجية S1c','كتلة زان D2'];
+names.forEach((n,i)=>$('list').insertAdjacentHTML('beforeend',`<li>${i+1}. ${n}</li>`));
+
+const VS=`#version 300 es
+in vec3 a0,a1;in float cp;
+uniform mat4 m;uniform float k,lift;
+out vec3 w;out float o;
+void main(){float e=k*k*(3.-2.*k);vec3 p=mix(a0,a1,e);p.z+=sin(e*3.14159)*lift;w=p;o=cp;gl_Position=m*vec4(p,1);}`;
+const FS=`#version 300 es
+precision highp float;
+in vec3 w;in float o;uniform vec4 col;uniform float cut,line;out vec4 f;
+void main(){if(line>.5){if(o>cut)discard;f=col;return;}
+vec3 n=normalize(cross(dFdx(w),dFdy(w)));float d=.62+.38*abs(dot(n,normalize(vec3(.35,-.55,.76))));f=vec4(col.rgb*d,col.a);}`;
+const prog=gl.createProgram();
+for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(prog,h)}
+gl.linkProgram(prog);gl.useProgram(prog);
+const U={};['m','k','lift','col','cut','line'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+function mesh(a,b,c){const v=gl.createVertexArray();gl.bindVertexArray(v);
+[['a0',a,3],['a1',b,3],['cp',c||a.filter((_,i)=>i%3==0),1]].forEach(([n,d,s])=>{const L=gl.getAttribLocation(prog,n);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);gl.enableVertexAttribArray(L);gl.vertexAttribPointer(L,s,gl.FLOAT,false,0,0)});
+return{v,n:a.length/3}}
+
+// ear clipping
+function tri(P){const idx=P.map((_,i)=>i),out=[];let s=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];s+=p[0]*q[1]-q[0]*p[1]});if(s<0)idx.reverse();
+const cr=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+let guard=999;while(idx.length>3&&guard--){for(let i=0;i<idx.length;i++){const n=idx.length,I=[idx[(i+n-1)%n],idx[i],idx[(i+1)%n]],[a,b,c]=I.map(j=>P[j]);
+if(cr(a,b,c)<=0)continue;if(idx.some(j=>!I.includes(j)&&cr(a,b,P[j])>=0&&cr(b,c,P[j])>=0&&cr(c,a,P[j])>=0))continue;out.push(I);idx.splice(i,1);break}}
+out.push(idx.slice(0,3));return out}
+
+const D=Math.PI/180,SW=2600,SH=1450,parts=[];
+const sheetXY=i=>[(i%5)*SW-6420,i<5?-2900:-4400];
+// flat(u,v) on sheet s ; home(u,v,t) assembled
+function part(id,mod,sheet,poly,thk,flat,home){
+ const a=[],b=[],ol0=[],ol1=[],oc=[];
+ const F=(p,t)=>{const q=flat(p);return[q[0]+sheetXY(sheet)[0],q[1]+sheetXY(sheet)[1],20+t*thk]};
+ const H=(p,t)=>{const q=home(p,t*thk),an=[270,30,150][mod]*D,c=Math.cos(an),s=Math.sin(an);return[c*q[0]-s*q[1],s*q[0]+c*q[1],q[2]]};
+ const add=(p,t)=>{a.push(...F(p,t));b.push(...H(p,t))};
+ for(const T of tri(poly))for(const t of[0,1])T.forEach(j=>add(poly[j],t));
+ let len=0,L=poly.map((p,i)=>{const q=poly[(i+1)%poly.length];const l=Math.hypot(q[0]-p[0],q[1]-p[1]);len+=l;return l}),run=0;
+ poly.forEach((p,i)=>{const q=poly[(i+1)%poly.length];
+  add(p,0);add(q,0);add(q,1);add(p,0);add(q,1);add(p,1);
+  for(const t of[0,1]){for(const[r,c]of[[p,run],[q,run+L[i]]]){ol0.push(...F(r,t));ol1.push(...H(r,t));oc.push(c/len)}}
+  ol0.push(...F(p,0),...F(p,1));ol1.push(...H(p,0),...H(p,1));oc.push(run/len,run/len);run+=L[i]});
+ parts.push({id,mod,sheet,fill:mesh(a,b),edge:mesh(ol0,ol1,oc),path:poly.map(p=>F(p,1))})}
+
+const arc=(r,a1,a2,n=18)=>Array.from({length:n+1},(_,i)=>{const t=(a1+(a2-a1)*i/n)*D;return[r*Math.cos(t),r*Math.sin(t)]});
+const rot=(p,an)=>[p[0]*Math.cos(an)-p[1]*Math.sin(an),p[0]*Math.sin(an)+p[1]*Math.cos(an)];
+const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+const prof=[[12,820],[80,805],[200,740],[320,620],[450,520],[600,450],[750,400],[880,340],[950,250]];
+const fin=[[25,0],[1207,0],[1207,312],[950,312],...prof.slice().reverse().map(([r,z])=>[r,312+z])];
+const rows={rib:0,blk:0,skin:0};
+for(let m=0;m<3;m++){
+ // bottom + top halves
+ [[0,60],[-60,0]].forEach(([x,y],h)=>{
+  const flatSec=(off,mid)=>p=>{const q=rot(p,(90-mid)*D);return[q[0]+off,q[1]+20]};
+  part(1,m,4+m,[[0,0],...arc(1215,x,y)],18,flatSec(612+h*1216,(x+y)/2),(p,t)=>[p[0],p[1],20+t]);
+  const cutA=Math.asin(20/1215)/D,A=h?[x,-cutA]:[cutA,y];
+  const top=h?[[23,0],...arc(1215,-60,-cutA).map(p=>[p[0],p[1]+0])]:[[23,0],...arc(1215,cutA,60)];
+  // inset top plate: shift the arc onto the trimmed edge
+  const e=rot([0,h?20:-20],(h?-60:60)*D);
+  if(h)top[1]=[1215*.5+e[0],-1215*.866+e[1]];else top[top.length-1]=[1215*.5+e[0],1215*.866+e[1]];
+  part(h?3:2,m,7+m,top,18,flatSec(612+h*1216,h?-30:30),(p,t)=>[p[0],p[1],332+t])});
+ // back fins
+ [1,-1].forEach((s,h)=>{const u=[.5,s*.866],n=[.866*s,-.5];
+  part(h?5:4,m,m,fin,18,p=>h?[2440-(p[0]-10),p[1]+40]:[p[0]-10,p[1]+40],(p,t)=>[u[0]*p[0]+n[0]*(2+t),u[1]*p[0]+n[1]*(2+t),38+p[1]])});
+ // ribs on sheet 4
+ const rib=(id,r1,len,ang,fx,fy)=>part(id,m,3,rect(0,0,len,294),18,p=>[p[0]+fx,p[1]+fy],(p,t)=>{const q=rot([r1+p[0],t-9],ang*D);return[q[0],q[1],38+p[1]]});
+ const slot=[[10,8],[1185,8],[10,310]][m];
+ rib(6,40,1167,0,...slot);
+ [30,-30].forEach((g,h)=>{const i=m*2+h,pos=[[1185,310],[10,612],[675,612],[1340,612],[10,914],[675,914]][i];rib(7,550,657,g,...pos)});
+ // beech blocks
+ [[150,110],[150,-160],[500,200],[500,-250],[850,200],[850,-250],[1000,60],[1000,-110]].forEach(([x,y])=>{const i=rows.blk++;
+  part(11,m,13,rect(0,0,200,50),50,p=>[p[0]+(i%8)*260+100,p[1]+200+Math.floor(i/8)*200],(p,t)=>[x+p[0],y+p[1],282+t])});
+ // bent skins: strips of segments
+ [[8,1207,0,60],[8,1207,-60,0],[9,1211,-60,-5],[10,1211,-5,60]].forEach(([id,r,x,y])=>{const i=rows.skin++,len=Math.PI*(r+2)*(y-x)/180,N=14;
+  for(let j=0;j<N;j++)part(id,m,10+Math.floor(i/4),rect(j*len/N,0,len/N,294),4,p=>[p[0]+20,p[1]+(i%4)*302+8],(p,t)=>{const an=(x+(y-x)*p[0]/len)*D;return[(r+t)*Math.cos(an),(r+t)*Math.sin(an),38+p[1]]})});
+}
+const boards=[];for(let i=0;i<14;i++){const[x,y]=sheetXY(i),w=2440,h=1220;if(i==13)continue;
+ const q=[[x,y],[x+w,y],[x+w,y+h],[x,y],[x+w,y+h],[x,y+h]].flatMap(p=>[...p,0]);boards.push(mesh(q,q))}
+
+// order: bottom, fins, ribs, blocks, top, skins
+const ORDER={1:0,4:1,5:1,6:2,7:3,11:4,2:5,3:5,8:6,9:7,10:7},STEP=['القاعدة','ضلوع الظهر','العصب الأوسط','الأعصاب الجانبية','كتل الزان','السطح العلوي','الكسوة الداخلية','الكسوة الخارجية'],
+IDS=['1','4 و5','6','7','11','2 و3','8','9 و10'];
+const CUT=14,ASM=24,TOTAL=CUT+ASM+4,clamp=x=>Math.max(0,Math.min(1,x));
+let T=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,yaw=0,pitch=0,zoom=1,last=0;
+const tool=mesh(new Array(18).fill(0),new Array(18).fill(0));
+const toolBuf=gl.createBuffer();gl.bindVertexArray(tool.v);gl.bindBuffer(gl.ARRAY_BUFFER,toolBuf);
+for(const n of['a0','a1']){const L=gl.getAttribLocation(prog,n);gl.vertexAttribPointer(L,3,gl.FLOAT,false,0,0)}
+
+function view(eye,at,asp){const sub=(a,b)=>a.map((v,i)=>v-b[i]),nm=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)},cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const z=nm(sub(eye,at)),x=nm(cr([0,0,1],z)),y=cr(z,x),f=1/Math.tan(19*D),n=200,F=60000;
+const V=[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dt(x,eye),-dt(y,eye),-dt(z,eye),1],P=[f/asp,0,0,0,0,f,0,0,0,0,(F+n)/(n-F),-1,0,0,2*F*n/(n-F),0],M=[];
+for(let c=0;c<4;c++)for(let r=0;r<4;r++)M[c*4+r]=P[r]*V[c*4]+P[4+r]*V[c*4+1]+P[8+r]*V[c*4+2]+P[12+r]*V[c*4+3];return M}
+
+const hex=s=>{const v=parseInt(s.trim().slice(1),16);return[(v>>16)/255,(v>>8&255)/255,(v&255)/255]};
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ if(playing){T+=dt*$('spd').value;if(T>=TOTAL){T=TOTAL;playing=false}$('t').value=T/TOTAL*1000}
+ $('play').textContent=playing?'إيقاف':'تشغيل';
+ const d=devicePixelRatio||1,W=cv.clientWidth*d|0,H=cv.clientHeight*d|0;if(cv.width!=W||cv.height!=H){cv.width=W;cv.height=H}
+ const css=getComputedStyle(document.documentElement),bg=hex(css.getPropertyValue('--bg')),ink=hex(css.getPropertyValue('--ink')),hot=hex(css.getPropertyValue('--hot'));
+ gl.viewport(0,0,W,H);gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ const asp=W/H,g=clamp((T-CUT)/3),s=g*g*(3-2*g),mix=(a,b)=>a+(b-a)*s,
+ dist=mix(13500*Math.max(1,1.5/asp),6200*Math.max(1,1.1/asp))*zoom,at=[0,mix(-2500,0),mix(0,350)],
+ ya=mix(-90*D,(-70+Math.max(0,T-CUT-ASM)*14)*D)+yaw,pi=Math.max(.08,Math.min(1.5,mix(62*D,28*D)+pitch));
+ gl.uniformMatrix4fv(U.m,false,view([at[0]+dist*Math.cos(pi)*Math.cos(ya),at[1]+dist*Math.cos(pi)*Math.sin(ya),at[2]+dist*Math.sin(pi)],at,asp));
+ const draw=(o,mode,col,al,k,lift,cut,line)=>{gl.bindVertexArray(o.v);gl.uniform4f(U.col,...col,al);gl.uniform1f(U.k,k);gl.uniform1f(U.lift,lift);gl.uniform1f(U.cut,cut);gl.uniform1f(U.line,line);gl.drawArrays(mode,0,o.n)};
+ const fade=1-clamp((T-CUT-ASM*.75)/3);
+ if(fade>0){gl.depthMask(false);boards.forEach(b=>draw(b,gl.TRIANGLES,[.55,.62,.67],.28*fade,0,0,1,0));gl.depthMask(true)}
+ const slotLen=(ASM-1)/8,act=Math.min(7,Math.floor((T-CUT)/slotLen));let head=null;
+ const seen={};
+ for(const p of parts){
+  // cutting: sheets one after another
+  const n=seen[p.sheet]=(seen[p.sheet]||0)+1;
+  const count=p.sheet<3?2:p.sheet==3?9:p.sheet<10?2:p.sheet<13?56:24;
+  const cp=clamp((T-p.sheet*.95-(n-1)/count*1.2)/(1.2/count));
+  if(cp>0&&cp<1&&T<CUT){const L=p.path,i=Math.floor(cp*L.length),f=cp*L.length-i,a=L[i%L.length],b=L[(i+1)%L.length];head=a.map((v,j)=>v+(b[j]-v)*f)}
+  const k=clamp((T-CUT-.6-ORDER[p.id]*slotLen-p.mod*slotLen*.22)/(slotLen*.55));
+  const on=T>CUT&&T<CUT+ASM&&ORDER[p.id]==act;
+  const wood=p.id==11?[.62,.44,.27]:p.id>=8?[.86,.74,.55]:[.83,.66,.43];
+  if(cp>=1){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);draw(p.fill,gl.TRIANGLES,on?hot:wood,1,k,700,1,0)}
+  if(cp>0&&!(p.id>=8&&p.id<=10&&cp>=1))draw(p.edge,gl.LINES,cp<1?hot:ink,1,k,700,cp,1)}
+ if(head){const[x,y,z]=head,v=[x,y,z,x-70,y,z+260,x+70,y,z+260,x,y,z,x,y-70,z+260,x,y+70,z+260];
+  gl.bindVertexArray(tool.v);gl.bindBuffer(gl.ARRAY_BUFFER,toolBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);draw(tool,gl.TRIANGLES,hot,1,0,0,1,0)}
+ let msg,lit=[];
+ if(T<CUT){msg='القص: 10 ألواح أبلكاش 18 مم، ثم شرائح الكسوة وكتل الزان'}
+ else if(T<CUT+ASM){msg=`التجميع ${act+1} من 8: ${STEP[act]} (رقم ${IDS[act]})`;lit=Object.keys(ORDER).filter(i=>ORDER[i]==act).map(Number)}
+ else msg='اكتمل الهيكل: 3 قطاعات قبل الإسفنج والتنجيد';
+ if($('step').textContent!=msg){$('step').textContent=msg;[...$('list').children].forEach((li,i)=>li.classList.toggle('on',lit.includes(i+1)))}
+ requestAnimationFrame(frame)}
+$('play').onclick=()=>{if(T>=TOTAL)T=0;playing=!playing};
+$('cut').onclick=()=>{T=0;playing=true;yaw=pitch=0;zoom=1};
+$('asm').onclick=()=>{T=CUT;playing=true;yaw=pitch=0;zoom=1};
+$('t').oninput=e=>{T=e.target.value/1000*TOTAL;playing=false};
+let drag=null;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch+=(e.clientY-drag[1])*.006;drag=[e.clientX,e.clientY]};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.35,Math.min(2.5,zoom*Math.exp(e.deltaY*.001)))},{passive:false});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
